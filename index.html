@@ -4,8 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#131215">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="XTB">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icon-192.png">
+  <link rel="icon" href="icon-512.png?v=7">
+  <link rel="apple-touch-icon" href="icon-512.png?v=7">
   <title>XTB</title>
   <style>
     :root {
@@ -14,6 +19,7 @@
       --nav-height: min(21.115vw, 125px);
       --positions-header-height: min(39.358vw, 233px);
       --markets-header-height: min(43.243vw, 256px);
+      --header-fade-tail: min(12.162vw, 72px);
     }
 
     * {
@@ -34,6 +40,32 @@
     body {
       display: flex;
       justify-content: center;
+    }
+
+    .boot-screen {
+      position: fixed;
+      z-index: 100;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: #131215;
+      opacity: 1;
+      visibility: visible;
+      transition: opacity 160ms ease-out, visibility 0s linear 160ms;
+    }
+
+    .boot-logo {
+      display: block;
+      width: min(25vw, 128px);
+      height: min(25vw, 128px);
+      border-radius: min(5vw, 26px);
+      box-shadow: 0 10px 34px rgba(0, 0, 0, 0.34);
+    }
+
+    body.is-ready .boot-screen {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
     }
 
     .app {
@@ -153,31 +185,98 @@
       right: 0;
       left: 0;
       overflow: hidden;
-      background: var(--surface);
+      background: transparent;
+      pointer-events: none;
+    }
+
+    .image-header::before {
+      content: "";
+      position: absolute;
+      z-index: 0;
+      inset: 0 0 0;
+      background:
+        linear-gradient(
+          to bottom,
+          rgba(19, 18, 21, 0) 46%,
+          rgba(19, 18, 21, 0.96) 59%,
+          rgba(19, 18, 21, 0.96) 75%,
+          rgba(19, 18, 21, 0) 100%
+        ),
+        linear-gradient(
+          to bottom,
+          rgba(19, 18, 21, 1) 0%,
+          rgba(19, 18, 21, 0.78) 52%,
+          rgba(19, 18, 21, 0) 100%
+        );
+      pointer-events: none;
+      opacity: 0;
+    }
+
+    .image-header::after {
+      content: "";
+      position: absolute;
+      z-index: 0;
+      inset: 0;
+      opacity: 0;
+      filter: blur(min(1.69vw, 10px));
+      pointer-events: none;
+    }
+
+    .page.is-scrolled .image-header::before,
+    .page.is-scrolled .image-header::after {
+      opacity: 1;
+    }
+
+    .header-image {
+      position: relative;
+      z-index: 1;
     }
 
     .positions-header {
-      height: var(--positions-header-height);
+      height: calc(var(--positions-header-height) + var(--header-fade-tail));
+    }
+
+    .positions-header::after {
+      background:
+        radial-gradient(ellipse 19% 13% at 16% 46%, rgba(19,18,21,.96) 0 42%, rgba(19,18,21,.56) 64%, transparent 100%),
+        radial-gradient(ellipse 18% 13% at 41% 46%, rgba(19,18,21,.96) 0 42%, rgba(19,18,21,.56) 64%, transparent 100%),
+        radial-gradient(ellipse 19% 13% at 66% 46%, rgba(19,18,21,.96) 0 42%, rgba(19,18,21,.56) 64%, transparent 100%),
+        radial-gradient(ellipse 18% 13% at 91% 46%, rgba(19,18,21,.96) 0 42%, rgba(19,18,21,.56) 64%, transparent 100%),
+        radial-gradient(ellipse 23% 11% at 15% 69%, rgba(19,18,21,.98) 0 38%, rgba(19,18,21,.62) 66%, transparent 100%),
+        radial-gradient(ellipse 20% 11% at 88% 69%, rgba(19,18,21,.98) 0 38%, rgba(19,18,21,.62) 66%, transparent 100%);
     }
 
     .positions-scroll {
-      top: var(--positions-header-height);
+      top: 0;
       bottom: 0;
+      padding-top: var(--positions-header-height);
     }
 
     .positions-back {
-      top: 7%;
+      top: min(2.703vw, 16px);
       left: 3.5%;
       width: 12%;
-      height: 31%;
+      height: min(12.162vw, 72px);
+      pointer-events: auto;
     }
 
     .markets-header {
-      height: var(--markets-header-height);
+      height: calc(var(--markets-header-height) + var(--header-fade-tail));
+    }
+
+    .markets-header::after {
+      background:
+        radial-gradient(ellipse 21% 13% at 18% 44%, rgba(19,18,21,.96) 0 42%, rgba(19,18,21,.56) 64%, transparent 100%),
+        radial-gradient(ellipse 20% 13% at 46% 44%, rgba(19,18,21,.96) 0 42%, rgba(19,18,21,.56) 64%, transparent 100%),
+        radial-gradient(ellipse 17% 13% at 70% 44%, rgba(19,18,21,.96) 0 42%, rgba(19,18,21,.56) 64%, transparent 100%),
+        radial-gradient(ellipse 13% 13% at 91% 44%, rgba(19,18,21,.96) 0 42%, rgba(19,18,21,.56) 64%, transparent 100%),
+        radial-gradient(ellipse 25% 11% at 16% 68%, rgba(19,18,21,.98) 0 38%, rgba(19,18,21,.62) 66%, transparent 100%),
+        radial-gradient(ellipse 29% 11% at 82% 68%, rgba(19,18,21,.98) 0 38%, rgba(19,18,21,.62) 66%, transparent 100%);
     }
 
     .markets-scroll {
-      top: var(--markets-header-height);
+      top: 0;
+      padding-top: var(--markets-header-height);
     }
 
     @media (min-width: 593px) {
@@ -188,16 +287,19 @@
   </style>
 </head>
 <body>
+  <div class="boot-screen" aria-hidden="true">
+    <img class="boot-logo" src="icon-512.png?v=7" alt="" draggable="false">
+  </div>
   <main class="app" id="app">
     <section class="page is-active" data-page="portfolio" aria-label="Portfolio">
       <div class="scroll-pane" data-scroll="portfolio" tabindex="0">
         <div class="track-wrap">
-          <img class="track" src="photo-ui/portfolio-track.png" alt="" draggable="false">
+          <img class="track" src="photo-ui/portfolio-track.png?v=6" alt="" draggable="false">
           <button class="hotspot portfolio-trades" type="button" data-open="positions" aria-label="Moje obchody"></button>
         </div>
       </div>
       <div class="nav">
-        <img class="nav-image" src="photo-ui/nav-portfolio.png" alt="" draggable="false">
+        <img class="nav-image" src="photo-ui/nav-portfolio.png?v=6" alt="" draggable="false">
         <button class="hotspot nav-markets" type="button" data-open="markets" aria-label="Trhy"></button>
         <button class="hotspot nav-portfolio" type="button" data-open="portfolio" aria-label="Portfolio"></button>
       </div>
@@ -205,13 +307,13 @@
 
     <section class="page" data-page="markets" aria-label="Trhy">
       <div class="image-header markets-header">
-        <img class="header-image" src="photo-ui/markets-header.png" alt="" draggable="false">
+        <img class="header-image" src="photo-ui/markets-header.png?v=6" alt="" draggable="false">
       </div>
       <div class="scroll-pane markets-scroll" data-scroll="markets" tabindex="0">
-        <img class="track" src="photo-ui/markets-track.png" alt="" draggable="false">
+        <img class="track" src="photo-ui/markets-track.png?v=6" alt="" draggable="false">
       </div>
       <div class="nav">
-        <img class="nav-image" src="photo-ui/nav-markets.png" alt="" draggable="false">
+        <img class="nav-image" src="photo-ui/nav-markets.png?v=6" alt="" draggable="false">
         <button class="hotspot nav-markets" type="button" data-open="markets" aria-label="Trhy"></button>
         <button class="hotspot nav-portfolio" type="button" data-open="portfolio" aria-label="Portfolio"></button>
       </div>
@@ -219,11 +321,11 @@
 
     <section class="page" data-page="positions" aria-label="Otevřené pozice">
       <div class="image-header positions-header">
-        <img class="header-image" src="photo-ui/positions-header.png" alt="" draggable="false">
+        <img class="header-image" src="photo-ui/positions-header.png?v=6" alt="" draggable="false">
         <button class="hotspot positions-back" type="button" data-open="portfolio" aria-label="Zpět"></button>
       </div>
       <div class="scroll-pane positions-scroll" data-scroll="positions" tabindex="0">
-        <img class="track" src="photo-ui/positions-track.png" alt="" draggable="false">
+        <img class="track" src="photo-ui/positions-track.png?v=6" alt="" draggable="false">
       </div>
     </section>
   </main>
@@ -237,16 +339,49 @@
           page.classList.toggle('is-active', page.dataset.page === name);
         });
         const scroller = document.querySelector(`[data-page="${name}"] [data-scroll]`);
-        if (scroller) scroller.scrollTo({ top: 0, behavior: 'auto' });
+        if (scroller) {
+          scroller.scrollTo({ top: 0, behavior: 'auto' });
+          scroller.closest('.page')?.classList.remove('is-scrolled');
+        }
       };
+
+      document.querySelectorAll('[data-scroll]').forEach((scroller) => {
+        scroller.addEventListener('scroll', () => {
+          scroller.closest('.page')?.classList.toggle('is-scrolled', scroller.scrollTop > 2);
+        }, { passive: true });
+      });
 
       document.addEventListener('click', (event) => {
         const trigger = event.target.closest('[data-open]');
         if (trigger) showPage(trigger.dataset.open);
       });
 
+      const portfolioVisuals = [
+        document.querySelector('[data-page="portfolio"] .track'),
+        document.querySelector('[data-page="portfolio"] .nav-image')
+      ].filter(Boolean);
+      const visualReady = portfolioVisuals.map((image) => {
+        if (image.complete && image.naturalWidth) return Promise.resolve();
+        return new Promise((resolve) => {
+          image.addEventListener('load', resolve, { once: true });
+          image.addEventListener('error', resolve, { once: true });
+        });
+      });
+      Promise.all([
+        new Promise((resolve) => setTimeout(resolve, 520)),
+        ...visualReady
+      ]).then(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
+      setTimeout(() => document.body.classList.add('is-ready'), 1600);
+
       if ('serviceWorker' in navigator) {
-        addEventListener('load', () => navigator.serviceWorker.register('service-worker.js'));
+        addEventListener('load', async () => {
+          try {
+            const registration = await navigator.serviceWorker.register('service-worker.js');
+            await registration.update();
+          } catch (_) {
+            // The homepage remains fully usable online even if SW setup fails.
+          }
+        });
       }
     })();
   </script>

@@ -1,10 +1,10 @@
-const CACHE = 'xtb-photo-ui-v3';
+const CACHE = 'xtb-photo-ui-v7';
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './icon-192.png',
   './icon-512.png',
+  './icon-maskable-512.png',
   './photo-ui/portfolio-track.png',
   './photo-ui/nav-portfolio.png',
   './photo-ui/positions-header.png',
@@ -28,12 +28,17 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  if (event.request.mode === 'navigate') {
-    event.respondWith(fetch(event.request).catch(() => caches.match('./index.html')));
-    return;
-  }
-
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request))
+    fetch(event.request)
+      .then((response) => {
+        const copy = response.clone();
+        caches.open(CACHE).then((cache) => cache.put(event.request, copy));
+        return response;
+      })
+      .catch(() => caches.match(event.request, { ignoreSearch: true }).then((cached) => {
+        if (cached) return cached;
+        if (event.request.mode === 'navigate') return caches.match('./index.html');
+        throw new Error('Offline asset unavailable');
+      }))
   );
 });

@@ -6,10 +6,10 @@ Visible UI source:
 - Phone status/time/battery crops: excluded from every application asset.
 
 Amounts:
-- Moje obchody: 36 052.61 EUR
-- Investicni plany: 152 069.49 EUR
-- Total: 188 122.10 EUR
-- Exact equation: 36 052.61 + 152 069.49 = 188 122.10
+- Moje obchody: 146 052.61 EUR
+- Investicni plany: 12 069.49 EUR
+- Total shown in the original portfolio summary: 188 122.10 EUR
+- The summary total is retained as requested and is not derived from the two visible cards.
 
 Profit:
 - Trades: -4 500.18 EUR
@@ -24,6 +24,13 @@ Proof:
 
 Interaction:
 - Native inertial vertical scrolling.
+- Sticky controls retain the native full-width XTB fade while real rows scroll underneath.
 - Portfolio -> Moje obchody opens the full real-photo holdings list.
 - Bottom navigation switches Portfolio and Markets.
 - Holdings back control returns to Portfolio.
+
+Mobile launch:
+- Run start-mobile-preview.ps1.
+- Open the printed LAN URL on a phone connected to the same Wi-Fi network.
+- The PWA start URL opens index.html directly on the Portfolio homepage.
+- Versioned image requests fall back to the precache offline by ignoring the query string.

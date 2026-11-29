@@ -176,6 +176,75 @@ function New-Crop([string]$sourcePath, [System.Drawing.Rectangle]$rect, [string]
     }
 }
 
+function New-OverlayFromRegions(
+    [string]$sourcePath,
+    [System.Drawing.Rectangle]$cropRect,
+    [string]$outputPath,
+    [array]$regions
+) {
+    $source = Open-Bitmap $sourcePath
+    $overlay = [System.Drawing.Bitmap]::new(
+        $cropRect.Width,
+        $cropRect.Height,
+        [System.Drawing.Imaging.PixelFormat]::Format32bppArgb
+    )
+    try {
+        # Start with the untouched source pixels. Below the solid top bar, the
+        # page background becomes a full-width vertical fade, matching the
+        # native XTB sticky header. The real button fills, outlines, icons and
+        # labels inside the declared regions stay fully opaque and unscaled.
+        Copy-Pixels $source $cropRect $overlay ([System.Drawing.Point]::new(0, 0))
+
+        for ($y = 100; $y -lt $overlay.Height; $y++) {
+            $progress = ($y - 100) / [Math]::Max(1, ($overlay.Height - 101))
+            $fadeAlpha = [int][Math]::Round(220 * [Math]::Pow(1 - $progress, 1.35))
+            for ($x = 0; $x -lt $overlay.Width; $x++) {
+                $color = $overlay.GetPixel($x, $y)
+
+                $insideControl = $false
+                $controlAlpha = 0
+                foreach ($region in $regions) {
+                    if (
+                        $x -ge $region.x -and $x -lt ($region.x + $region.width) -and
+                        $y -ge $region.y -and $y -lt ($region.y + $region.height)
+                    ) {
+                        $insideControl = $true
+                        if ($region.y -ge 180) {
+                            $edge = [Math]::Min(
+                                [Math]::Min($x - $region.x, ($region.x + $region.width - 1) - $x),
+                                [Math]::Min($y - $region.y, ($region.y + $region.height - 1) - $y)
+                            )
+                            $controlAlpha = [Math]::Max(
+                                $controlAlpha,
+                                [int][Math]::Round(255 * [Math]::Min(1, $edge / 10.0))
+                            )
+                        }
+                        break
+                    }
+                }
+
+                $isNativeForeground = $insideControl -and (
+                    [Math]::Abs($color.R - 19) -gt 2 -or
+                    [Math]::Abs($color.G - 18) -gt 2 -or
+                    [Math]::Abs($color.B - 21) -gt 2
+                )
+
+                $alpha = if ($isNativeForeground) {
+                    $color.A
+                } else {
+                    [Math]::Min($color.A, [Math]::Max($fadeAlpha, $controlAlpha))
+                }
+                $overlay.SetPixel($x, $y, [System.Drawing.Color]::FromArgb($alpha, $color.R, $color.G, $color.B))
+            }
+        }
+        Save-Png $overlay $outputPath
+    }
+    finally {
+        $source.Dispose()
+        $overlay.Dispose()
+    }
+}
+
 $portfolioTopSource = Join-Path $selectedDir '04-portfolio-top.png'
 $portfolioLowerSource = Join-Path $selectedDir '05-portfolio-lower.png'
 $marketSource = Join-Path $reviewDir 'frame-016.png'
@@ -198,14 +267,14 @@ try {
     $largeChevron = New-Rect 465 220 26 35
 
     Copy-Pixels $topOriginal $largeOne $topModified ([System.Drawing.Point]::new(103, 212))
-    Copy-Pixels $topOriginal $largeEight $topModified ([System.Drawing.Point]::new(129, 212))
+    Copy-Pixels $topOriginal $largeEight $topModified ([System.Drawing.Point]::new(130, 212))
     Copy-Pixels $topOriginal $largeEight $topModified ([System.Drawing.Point]::new(163, 212))
     Copy-Pixels $topOriginal $largeSuffix $topModified ([System.Drawing.Point]::new(215, 212))
     Copy-Pixels $topOriginal $largeChevron $topModified ([System.Drawing.Point]::new(465, 220))
 
     Add-Proof 'portfolio-large-prefix-1' $portfolioTopSource $topOriginal $largeOne $portfolioTopModifiedPath $topModified (New-Rect 103 212 22 44)
-    Add-Proof 'portfolio-large-prefix-8a' $portfolioTopSource $topOriginal $largeEight $portfolioTopModifiedPath $topModified (New-Rect 129 212 31 44)
-    Add-Proof 'portfolio-large-prefix-8b' $portfolioTopSource $topOriginal $largeEight $portfolioTopModifiedPath $topModified (New-Rect 163 212 31 44)
+    Add-Proof 'portfolio-large-prefix-first-8' $portfolioTopSource $topOriginal $largeEight $portfolioTopModifiedPath $topModified (New-Rect 130 212 31 44)
+    Add-Proof 'portfolio-large-prefix-8' $portfolioTopSource $topOriginal $largeEight $portfolioTopModifiedPath $topModified (New-Rect 163 212 31 44)
     Add-Proof 'portfolio-large-existing-suffix-122.10-EUR' $portfolioTopSource $topOriginal $largeSuffix $portfolioTopModifiedPath $topModified $largeSuffix
     Add-Proof 'portfolio-large-existing-chevron' $portfolioTopSource $topOriginal $largeChevron $portfolioTopModifiedPath $topModified $largeChevron
 
@@ -226,48 +295,52 @@ try {
     $compactEight = New-Rect 240 112 12 17
     $compactSuffix = New-Rect 261 112 126 17
 
-    Copy-Pixels $lowerOriginal $compactOne $lowerModified ([System.Drawing.Point]::new(205, 112))
-    Copy-Pixels $lowerOriginal $compactEight $lowerModified ([System.Drawing.Point]::new(218, 112))
-    Copy-Pixels $lowerOriginal $compactEight $lowerModified ([System.Drawing.Point]::new(232, 112))
-    Copy-Pixels $lowerOriginal $compactSuffix $lowerModified ([System.Drawing.Point]::new(252, 112))
+    Copy-Pixels $lowerOriginal $compactOne $lowerModified ([System.Drawing.Point]::new(210, 112))
+    Copy-Pixels $lowerOriginal $compactEight $lowerModified ([System.Drawing.Point]::new(224, 112))
+    Copy-Pixels $lowerOriginal $compactEight $lowerModified ([System.Drawing.Point]::new(238, 112))
+    Copy-Pixels $lowerOriginal $compactSuffix $lowerModified ([System.Drawing.Point]::new(257, 112))
 
-    Add-Proof 'portfolio-compact-prefix-1' $portfolioLowerSource $lowerOriginal $compactOne $portfolioLowerModifiedPath $lowerModified (New-Rect 205 112 11 17)
-    Add-Proof 'portfolio-compact-prefix-8a' $portfolioLowerSource $lowerOriginal $compactEight $portfolioLowerModifiedPath $lowerModified (New-Rect 218 112 12 17)
-    Add-Proof 'portfolio-compact-prefix-8b' $portfolioLowerSource $lowerOriginal $compactEight $portfolioLowerModifiedPath $lowerModified (New-Rect 232 112 12 17)
-    Add-Proof 'portfolio-compact-existing-suffix-122.10-EUR' $portfolioLowerSource $lowerOriginal $compactSuffix $portfolioLowerModifiedPath $lowerModified (New-Rect 252 112 126 17)
+    Add-Proof 'portfolio-compact-prefix-1' $portfolioLowerSource $lowerOriginal $compactOne $portfolioLowerModifiedPath $lowerModified (New-Rect 210 112 11 17)
+    Add-Proof 'portfolio-compact-prefix-first-8' $portfolioLowerSource $lowerOriginal $compactEight $portfolioLowerModifiedPath $lowerModified (New-Rect 224 112 12 17)
+    Add-Proof 'portfolio-compact-prefix-8' $portfolioLowerSource $lowerOriginal $compactEight $portfolioLowerModifiedPath $lowerModified (New-Rect 238 112 12 17)
+    Add-Proof 'portfolio-compact-existing-suffix-122.10-EUR' $portfolioLowerSource $lowerOriginal $compactSuffix $portfolioLowerModifiedPath $lowerModified (New-Rect 257 112 126 17)
 
     # 36 052.61 EUR -> 146 052.61 EUR. Prefix 1, 4, 6 is assembled from
     # native-size glyphs already present in the two adjacent card rows.
     Tile-SourcePixels $lowerOriginal (New-Rect 350 635 8 8) $lowerModified (New-Rect 365 637 52 31)
     $cardOne = New-Rect 482 644 11 17
     $cardFour = New-Rect 466 848 13 17
-    $cardSix = New-Rect 397 644 12 17
+    $cardSix = New-Rect 397 644 14 17
     $tradeSuffix = New-Rect 417 644 127 17
 
-    Copy-Pixels $lowerOriginal $cardOne $lowerModified ([System.Drawing.Point]::new(373, 644))
-    Copy-Pixels $lowerOriginal $cardFour $lowerModified ([System.Drawing.Point]::new(387, 644))
-    Copy-Pixels $lowerOriginal $cardSix $lowerModified ([System.Drawing.Point]::new(403, 644))
+    Copy-Pixels $lowerOriginal $cardOne $lowerModified ([System.Drawing.Point]::new(367, 644))
+    Copy-Pixels $lowerOriginal $cardFour $lowerModified ([System.Drawing.Point]::new(381, 644))
+    Copy-Pixels $lowerOriginal $cardSix $lowerModified ([System.Drawing.Point]::new(397, 644))
     Copy-Pixels $lowerOriginal $tradeSuffix $lowerModified ([System.Drawing.Point]::new(417, 644))
 
-    Add-Proof 'trades-prefix-1-from-trades-row' $portfolioLowerSource $lowerOriginal $cardOne $portfolioLowerModifiedPath $lowerModified (New-Rect 373 644 11 17)
-    Add-Proof 'trades-prefix-4-from-plan-row' $portfolioLowerSource $lowerOriginal $cardFour $portfolioLowerModifiedPath $lowerModified (New-Rect 387 644 13 17)
-    Add-Proof 'trades-prefix-6-from-trades-row' $portfolioLowerSource $lowerOriginal $cardSix $portfolioLowerModifiedPath $lowerModified (New-Rect 403 644 12 17)
+    Add-Proof 'trades-prefix-1-from-trades-row' $portfolioLowerSource $lowerOriginal $cardOne $portfolioLowerModifiedPath $lowerModified (New-Rect 367 644 11 17)
+    Add-Proof 'trades-prefix-4-from-plan-row' $portfolioLowerSource $lowerOriginal $cardFour $portfolioLowerModifiedPath $lowerModified (New-Rect 381 644 13 17)
+    Add-Proof 'trades-prefix-6-from-trades-row' $portfolioLowerSource $lowerOriginal $cardSix $portfolioLowerModifiedPath $lowerModified (New-Rect 397 644 14 17)
     Add-Proof 'trades-existing-suffix-052.61-EUR' $portfolioLowerSource $lowerOriginal $tradeSuffix $portfolioLowerModifiedPath $lowerModified $tradeSuffix
 
-    # 2 069.49 EUR -> 42 069.49 EUR, again using only untouched card glyphs.
+    # 2 069.49 EUR -> 12 069.49 EUR, again using only untouched card glyphs.
     Tile-SourcePixels $lowerOriginal (New-Rect 350 840 8 8) $lowerModified (New-Rect 375 841 41 31)
     $cardTwo = New-Rect 397 848 12 17
     $planSuffix = New-Rect 416 848 128 17
 
-    Copy-Pixels $lowerOriginal $cardFour $lowerModified ([System.Drawing.Point]::new(385, 848))
-    Copy-Pixels $lowerOriginal $cardTwo $lowerModified ([System.Drawing.Point]::new(401, 848))
+    Copy-Pixels $lowerOriginal $cardOne $lowerModified ([System.Drawing.Point]::new(383, 848))
+    Copy-Pixels $lowerOriginal $cardTwo $lowerModified ([System.Drawing.Point]::new(397, 848))
     Copy-Pixels $lowerOriginal $planSuffix $lowerModified ([System.Drawing.Point]::new(416, 848))
 
-    Add-Proof 'plan-prefix-4-from-plan-row' $portfolioLowerSource $lowerOriginal $cardFour $portfolioLowerModifiedPath $lowerModified (New-Rect 385 848 13 17)
-    Add-Proof 'plan-prefix-2-from-plan-row' $portfolioLowerSource $lowerOriginal $cardTwo $portfolioLowerModifiedPath $lowerModified (New-Rect 401 848 12 17)
+    Add-Proof 'plan-prefix-1-from-trades-row' $portfolioLowerSource $lowerOriginal $cardOne $portfolioLowerModifiedPath $lowerModified (New-Rect 383 848 11 17)
+    Add-Proof 'plan-prefix-2-from-plan-row' $portfolioLowerSource $lowerOriginal $cardTwo $portfolioLowerModifiedPath $lowerModified (New-Rect 397 848 12 17)
     Add-Proof 'plan-existing-suffix-069.49-EUR' $portfolioLowerSource $lowerOriginal $planSuffix $portfolioLowerModifiedPath $lowerModified $planSuffix
 
     Save-Png $lowerModified $portfolioLowerModifiedPath
+}
+finally {
+    $lowerOriginal.Dispose()
+    $lowerModified.Dispose()
 }
 
 # Sticky open-positions header: 36 052.61 EUR -> 146 052.61 EUR.
@@ -280,18 +353,18 @@ try {
 
     $positionsOne = New-Rect 316 112 11 17
     $positionsFour = New-Rect 466 848 13 17
-    $positionsSix = New-Rect 231 112 12 17
+    $positionsSix = New-Rect 231 112 14 17
     $positionsSuffix = New-Rect 251 112 127 17
 
-    Copy-Pixels $positionsOriginal $positionsOne $positionsModified ([System.Drawing.Point]::new(207, 112))
-    Copy-Pixels $positionsFourSource $positionsFour $positionsModified ([System.Drawing.Point]::new(221, 112))
-    Copy-Pixels $positionsOriginal $positionsSix $positionsModified ([System.Drawing.Point]::new(237, 112))
-    Copy-Pixels $positionsOriginal $positionsSuffix $positionsModified ([System.Drawing.Point]::new(251, 112))
+    Copy-Pixels $positionsOriginal $positionsOne $positionsModified ([System.Drawing.Point]::new(208, 112))
+    Copy-Pixels $positionsFourSource $positionsFour $positionsModified ([System.Drawing.Point]::new(222, 112))
+    Copy-Pixels $positionsOriginal $positionsSix $positionsModified ([System.Drawing.Point]::new(238, 112))
+    Copy-Pixels $positionsOriginal $positionsSuffix $positionsModified ([System.Drawing.Point]::new(258, 112))
 
-    Add-Proof 'positions-header-prefix-1' $positionsHeaderSource $positionsOriginal $positionsOne $positionsHeaderModifiedPath $positionsModified (New-Rect 207 112 11 17)
-    Add-Proof 'positions-header-prefix-4-from-plan-row' $portfolioLowerSource $positionsFourSource $positionsFour $positionsHeaderModifiedPath $positionsModified (New-Rect 221 112 13 17)
-    Add-Proof 'positions-header-prefix-6' $positionsHeaderSource $positionsOriginal $positionsSix $positionsHeaderModifiedPath $positionsModified (New-Rect 237 112 12 17)
-    Add-Proof 'positions-header-existing-suffix-052.61-EUR' $positionsHeaderSource $positionsOriginal $positionsSuffix $positionsHeaderModifiedPath $positionsModified $positionsSuffix
+    Add-Proof 'positions-header-prefix-1' $positionsHeaderSource $positionsOriginal $positionsOne $positionsHeaderModifiedPath $positionsModified (New-Rect 208 112 11 17)
+    Add-Proof 'positions-header-prefix-4-from-plan-row' $portfolioLowerSource $positionsFourSource $positionsFour $positionsHeaderModifiedPath $positionsModified (New-Rect 222 112 13 17)
+    Add-Proof 'positions-header-prefix-6' $positionsHeaderSource $positionsOriginal $positionsSix $positionsHeaderModifiedPath $positionsModified (New-Rect 238 112 14 17)
+    Add-Proof 'positions-header-existing-suffix-052.61-EUR' $positionsHeaderSource $positionsOriginal $positionsSuffix $positionsHeaderModifiedPath $positionsModified (New-Rect 258 112 127 17)
 
     Save-Png $positionsModified $positionsHeaderModifiedPath
 }
@@ -300,30 +373,29 @@ finally {
     $positionsModified.Dispose()
     $positionsFourSource.Dispose()
 }
-finally {
-    $lowerOriginal.Dispose()
-    $lowerModified.Dispose()
-}
 
-# Compact market total: the same image-only composition, plus untouched dropdown.
+# Compact market total: 38 122.10 EUR -> 188 122.10 EUR, plus untouched dropdown.
 $marketOriginal = Open-Bitmap $marketSource
 $marketModified = Open-Bitmap $marketSource
 try {
-    Tile-SourcePixels $marketOriginal (New-Rect 180 91 8 8) $marketModified (New-Rect 182 91 176 32)
+    Tile-SourcePixels $marketOriginal (New-Rect 180 91 8 8) $marketModified (New-Rect 185 91 207 32)
 
     $marketOne = New-Rect 242 98 10 15
     $marketEight = New-Rect 224 98 10 15
     $marketSuffix = New-Rect 242 98 111 15
+    $marketChevron = New-Rect 363 92 18 26
 
-    Copy-Pixels $marketOriginal $marketOne $marketModified ([System.Drawing.Point]::new(192, 98))
-    Copy-Pixels $marketOriginal $marketEight $marketModified ([System.Drawing.Point]::new(205, 98))
+    Copy-Pixels $marketOriginal $marketOne $marketModified ([System.Drawing.Point]::new(205, 98))
     Copy-Pixels $marketOriginal $marketEight $marketModified ([System.Drawing.Point]::new(218, 98))
-    Copy-Pixels $marketOriginal $marketSuffix $marketModified ([System.Drawing.Point]::new(236, 98))
+    Copy-Pixels $marketOriginal $marketEight $marketModified ([System.Drawing.Point]::new(233, 98))
+    Copy-Pixels $marketOriginal $marketSuffix $marketModified ([System.Drawing.Point]::new(251, 98))
+    Copy-Pixels $marketOriginal $marketChevron $marketModified ([System.Drawing.Point]::new(374, 92))
 
-    Add-Proof 'markets-prefix-1' $marketSource $marketOriginal $marketOne $marketModifiedPath $marketModified (New-Rect 192 98 10 15)
-    Add-Proof 'markets-prefix-8a' $marketSource $marketOriginal $marketEight $marketModifiedPath $marketModified (New-Rect 205 98 10 15)
-    Add-Proof 'markets-prefix-8b' $marketSource $marketOriginal $marketEight $marketModifiedPath $marketModified (New-Rect 218 98 10 15)
-    Add-Proof 'markets-existing-suffix-122.10-EUR' $marketSource $marketOriginal $marketSuffix $marketModifiedPath $marketModified (New-Rect 236 98 111 15)
+    Add-Proof 'markets-prefix-1' $marketSource $marketOriginal $marketOne $marketModifiedPath $marketModified (New-Rect 205 98 10 15)
+    Add-Proof 'markets-prefix-first-8' $marketSource $marketOriginal $marketEight $marketModifiedPath $marketModified (New-Rect 218 98 10 15)
+    Add-Proof 'markets-prefix-8' $marketSource $marketOriginal $marketEight $marketModifiedPath $marketModified (New-Rect 233 98 10 15)
+    Add-Proof 'markets-existing-suffix-122.10-EUR' $marketSource $marketOriginal $marketSuffix $marketModifiedPath $marketModified (New-Rect 251 98 111 15)
+    Add-Proof 'markets-existing-chevron' $marketSource $marketOriginal $marketChevron $marketModifiedPath $marketModified (New-Rect 374 92 18 26)
 
     Save-Png $marketModified $marketModifiedPath
 }
@@ -344,7 +416,15 @@ $portfolioNav = Join-Path $outputDir 'nav-portfolio.png'
 New-Crop $portfolioLowerModifiedPath (New-Rect 0 1155 592 125) $portfolioNav
 
 $positionsHeader = Join-Path $outputDir 'positions-header.png'
-New-Crop $positionsHeaderModifiedPath (New-Rect 0 70 592 233) $positionsHeader
+New-OverlayFromRegions $positionsHeaderModifiedPath (New-Rect 0 70 592 233) $positionsHeader @(
+    @{ x = 0; y = 0; width = 592; height = 100 },
+    @{ x = 24; y = 105; width = 143; height = 70 },
+    @{ x = 177; y = 105; width = 131; height = 70 },
+    @{ x = 318; y = 105; width = 146; height = 70 },
+    @{ x = 475; y = 105; width = 117; height = 70 },
+    @{ x = 24; y = 184; width = 115; height = 49 },
+    @{ x = 490; y = 184; width = 94; height = 49 }
+)
 
 $positionsTrack = Join-Path $outputDir 'positions-track.png'
 New-StackedImage $positionsTrack @(
@@ -357,7 +437,15 @@ New-StackedImage $positionsTrack @(
 )
 
 $marketsHeader = Join-Path $outputDir 'markets-header.png'
-New-Crop $marketModifiedPath (New-Rect 0 70 592 256) $marketsHeader
+New-OverlayFromRegions $marketModifiedPath (New-Rect 0 70 592 256) $marketsHeader @(
+    @{ x = 0; y = 0; width = 592; height = 100 },
+    @{ x = 24; y = 105; width = 165; height = 70 },
+    @{ x = 199; y = 105; width = 151; height = 70 },
+    @{ x = 361; y = 105; width = 111; height = 70 },
+    @{ x = 507; y = 105; width = 63; height = 70 },
+    @{ x = 24; y = 194; width = 145; height = 62 },
+    @{ x = 382; y = 194; width = 190; height = 62 }
+)
 
 $marketsTrack = Join-Path $outputDir 'markets-track.png'
 New-StackedImage $marketsTrack @(
@@ -431,9 +519,9 @@ $manifest = [pscustomobject]@{
     imageScalingDuringAssetBuild = $false
     arithmetic = [pscustomobject]@{
         tradesEur = 146052.61
-        investmentPlansEur = 42069.49
+        investmentPlansEur = 12069.49
         totalEur = 188122.10
-        exactEquation = '146 052.61 + 42 069.49 = 188 122.10'
+        exactEquation = $null
         tradesProfitEur = -4500.18
         plansProfitEur = -30.51
         totalProfitEur = -4530.69
