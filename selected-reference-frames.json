@@ -1,0 +1,88 @@
+{
+  "source_video": "C:\\Users\\OMEN\\Downloads\\Telegram Desktop\\ScreenRecording_11-29-2026 23-32-07_1.mp4",
+  "source_resolution": "592x1280",
+  "source_duration_seconds": 22.05,
+  "extraction": "Decoded source frames saved as lossless PNG; no resize, sharpening, denoise or recompression of selected frames.",
+  "frames": [
+    {
+      "file": "01-splash-xtb.png",
+      "source_frame": "frame-005.png",
+      "approx_time_seconds": 2.0,
+      "width": 592,
+      "height": 1280,
+      "sha256": "23676320f3c7063359ef3cc8b99e3fd2185736577d233b76d547f1dd5f74d6df",
+      "lossless_png": true,
+      "scaled": false
+    },
+    {
+      "file": "02-markets-top.png",
+      "source_frame": "frame-008.png",
+      "approx_time_seconds": 3.5,
+      "width": 592,
+      "height": 1280,
+      "sha256": "d79998c3b27d7300b800a6ed906d13b1f23b7fabe948967a6bb01b5070b71837",
+      "lossless_png": true,
+      "scaled": false
+    },
+    {
+      "file": "03-markets-lower.png",
+      "source_frame": "frame-014.png",
+      "approx_time_seconds": 6.5,
+      "width": 592,
+      "height": 1280,
+      "sha256": "79139e9421aafedd715a61e1acb3903441033926fe7364d09602c9600e93dd95",
+      "lossless_png": true,
+      "scaled": false
+    },
+    {
+      "file": "04-portfolio-top.png",
+      "source_frame": "frame-019.png",
+      "approx_time_seconds": 9.0,
+      "width": 592,
+      "height": 1280,
+      "sha256": "2120936350b9a87af647d9b145d040f4b2f0ee00a4c0594103769224291443af",
+      "lossless_png": true,
+      "scaled": false
+    },
+    {
+      "file": "05-portfolio-lower.png",
+      "source_frame": "frame-023.png",
+      "approx_time_seconds": 11.0,
+      "width": 592,
+      "height": 1280,
+      "sha256": "1cc1f51319650fb88988a7aa564e529584a2168650b0d534a7a14a5558615bda",
+      "lossless_png": true,
+      "scaled": false
+    },
+    {
+      "file": "06-open-positions-top.png",
+      "source_frame": "frame-029.png",
+      "approx_time_seconds": 14.0,
+      "width": 592,
+      "height": 1280,
+      "sha256": "4327159aaf6d50df724033452a2cac9df8af387ea56acccd2dd8da5f6dfafc1c",
+      "lossless_png": true,
+      "scaled": false
+    },
+    {
+      "file": "07-open-positions-middle.png",
+      "source_frame": "frame-036.png",
+      "approx_time_seconds": 17.5,
+      "width": 592,
+      "height": 1280,
+      "sha256": "df41fa33b2fa72e7c6036487c6e26dfd1261e25603fd2c27e71a3b5421a3ec76",
+      "lossless_png": true,
+      "scaled": false
+    },
+    {
+      "file": "08-open-positions-bottom.png",
+      "source_frame": "frame-044.png",
+      "approx_time_seconds": 21.5,
+      "width": 592,
+      "height": 1280,
+      "sha256": "b47b9941de4ccc8388ef3a7e721caf93c910d18005d97093411cfe2677cbcbac",
+      "lossless_png": true,
+      "scaled": false
+    }
+  ]
+}

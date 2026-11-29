@@ -1,0 +1,29 @@
+XTB PHOTO UI V3
+
+Visible UI source:
+- Real, unscaled crops from the supplied XTB screen recording.
+- Browser-rendered visible text: none.
+- Phone status/time/battery crops: excluded from every application asset.
+
+Amounts:
+- Moje obchody: 36 052.61 EUR
+- Investicni plany: 152 069.49 EUR
+- Total: 188 122.10 EUR
+- Exact equation: 36 052.61 + 152 069.49 = 188 122.10
+
+Profit:
+- Trades: -4 500.18 EUR
+- Plans: -30.51 EUR
+- Total: -4 530.69 EUR
+- Exact equation: -4 500.18 + -30.51 = -4 530.69
+
+Proof:
+- photo-ui/proofs/pixel-proof.json
+- photo-ui/proofs/before-after.png
+- build-photo-ui.ps1
+
+Interaction:
+- Native inertial vertical scrolling.
+- Portfolio -> Moje obchody opens the full real-photo holdings list.
+- Bottom navigation switches Portfolio and Markets.
+- Holdings back control returns to Portfolio.

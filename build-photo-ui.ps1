@@ -1,0 +1,461 @@
+$ErrorActionPreference = 'Stop'
+
+Add-Type -AssemblyName System.Drawing
+
+$projectRoot = 'D:\XTB'
+$outputDir = Join-Path $projectRoot 'photo-ui'
+$proofDir = Join-Path $outputDir 'proofs'
+$selectedDir = Join-Path $projectRoot 'selected-reference-frames'
+$reviewDir = Join-Path $projectRoot 'review-frames-2fps'
+
+New-Item -ItemType Directory -Force -Path $outputDir, $proofDir | Out-Null
+
+function New-Rect([int]$x, [int]$y, [int]$w, [int]$h) {
+    return [System.Drawing.Rectangle]::new($x, $y, $w, $h)
+}
+
+function Open-Bitmap([string]$path) {
+    $source = [System.Drawing.Bitmap]::FromFile($path)
+    try {
+        $copy = [System.Drawing.Bitmap]::new(
+            $source.Width,
+            $source.Height,
+            [System.Drawing.Imaging.PixelFormat]::Format32bppArgb
+        )
+        $graphics = [System.Drawing.Graphics]::FromImage($copy)
+        try {
+            $graphics.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceCopy
+            $graphics.DrawImageUnscaled($source, 0, 0)
+        }
+        finally {
+            $graphics.Dispose()
+        }
+        return $copy
+    }
+    finally {
+        $source.Dispose()
+    }
+}
+
+function Copy-Pixels(
+    [System.Drawing.Bitmap]$source,
+    [System.Drawing.Rectangle]$sourceRect,
+    [System.Drawing.Bitmap]$target,
+    [System.Drawing.Point]$targetPoint
+) {
+    for ($y = 0; $y -lt $sourceRect.Height; $y++) {
+        for ($x = 0; $x -lt $sourceRect.Width; $x++) {
+            $target.SetPixel(
+                $targetPoint.X + $x,
+                $targetPoint.Y + $y,
+                $source.GetPixel($sourceRect.X + $x, $sourceRect.Y + $y)
+            )
+        }
+    }
+}
+
+function Tile-SourcePixels(
+    [System.Drawing.Bitmap]$source,
+    [System.Drawing.Rectangle]$sourceRect,
+    [System.Drawing.Bitmap]$target,
+    [System.Drawing.Rectangle]$targetRect
+) {
+    for ($y = 0; $y -lt $targetRect.Height; $y++) {
+        for ($x = 0; $x -lt $targetRect.Width; $x++) {
+            $sampleX = $sourceRect.X + ($x % $sourceRect.Width)
+            $sampleY = $sourceRect.Y + ($y % $sourceRect.Height)
+            $target.SetPixel(
+                $targetRect.X + $x,
+                $targetRect.Y + $y,
+                $source.GetPixel($sampleX, $sampleY)
+            )
+        }
+    }
+}
+
+function Get-RegionHash(
+    [System.Drawing.Bitmap]$bitmap,
+    [System.Drawing.Rectangle]$rect
+) {
+    $bytes = [byte[]]::new($rect.Width * $rect.Height * 4)
+    $offset = 0
+    for ($y = 0; $y -lt $rect.Height; $y++) {
+        for ($x = 0; $x -lt $rect.Width; $x++) {
+            $color = $bitmap.GetPixel($rect.X + $x, $rect.Y + $y)
+            $bytes[$offset] = $color.B
+            $bytes[$offset + 1] = $color.G
+            $bytes[$offset + 2] = $color.R
+            $bytes[$offset + 3] = $color.A
+            $offset += 4
+        }
+    }
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        return ([BitConverter]::ToString($sha.ComputeHash($bytes))).Replace('-', '').ToLowerInvariant()
+    }
+    finally {
+        $sha.Dispose()
+    }
+}
+
+$proofRecords = [System.Collections.Generic.List[object]]::new()
+
+function Add-Proof(
+    [string]$label,
+    [string]$sourceFile,
+    [System.Drawing.Bitmap]$sourceBitmap,
+    [System.Drawing.Rectangle]$sourceRect,
+    [string]$targetFile,
+    [System.Drawing.Bitmap]$targetBitmap,
+    [System.Drawing.Rectangle]$targetRect
+) {
+    $sourceHash = Get-RegionHash $sourceBitmap $sourceRect
+    $targetHash = Get-RegionHash $targetBitmap $targetRect
+    $proofRecords.Add([pscustomobject]@{
+        label = $label
+        sourceFile = $sourceFile
+        sourceRect = [pscustomobject]@{ x = $sourceRect.X; y = $sourceRect.Y; width = $sourceRect.Width; height = $sourceRect.Height }
+        targetFile = $targetFile
+        targetRect = [pscustomobject]@{ x = $targetRect.X; y = $targetRect.Y; width = $targetRect.Width; height = $targetRect.Height }
+        sourcePixelSha256 = $sourceHash
+        targetPixelSha256 = $targetHash
+        exactPixelMatch = ($sourceHash -eq $targetHash)
+        resized = $false
+    })
+}
+
+function Save-Png([System.Drawing.Bitmap]$bitmap, [string]$path) {
+    $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+}
+
+function New-StackedImage([string]$outputPath, [array]$segments) {
+    $height = ($segments | Measure-Object -Property height -Sum).Sum
+    $canvas = [System.Drawing.Bitmap]::new(592, $height, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $graphics = [System.Drawing.Graphics]::FromImage($canvas)
+    try {
+        $graphics.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceCopy
+        $cursorY = 0
+        foreach ($segment in $segments) {
+            $source = Open-Bitmap $segment.path
+            try {
+                $sourceRect = New-Rect $segment.x $segment.y 592 $segment.height
+                $crop = $source.Clone($sourceRect, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+                try {
+                    $graphics.DrawImageUnscaled($crop, 0, $cursorY)
+                }
+                finally {
+                    $crop.Dispose()
+                }
+                $cursorY += $segment.height
+            }
+            finally {
+                $source.Dispose()
+            }
+        }
+        Save-Png $canvas $outputPath
+    }
+    finally {
+        $graphics.Dispose()
+        $canvas.Dispose()
+    }
+}
+
+function New-Crop([string]$sourcePath, [System.Drawing.Rectangle]$rect, [string]$outputPath) {
+    $source = Open-Bitmap $sourcePath
+    try {
+        $crop = $source.Clone($rect, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        try {
+            Save-Png $crop $outputPath
+        }
+        finally {
+            $crop.Dispose()
+        }
+    }
+    finally {
+        $source.Dispose()
+    }
+}
+
+$portfolioTopSource = Join-Path $selectedDir '04-portfolio-top.png'
+$portfolioLowerSource = Join-Path $selectedDir '05-portfolio-lower.png'
+$marketSource = Join-Path $reviewDir 'frame-016.png'
+$portfolioTopModifiedPath = Join-Path $proofDir 'portfolio-top-modified.png'
+$portfolioLowerModifiedPath = Join-Path $proofDir 'portfolio-lower-modified.png'
+$marketModifiedPath = Join-Path $proofDir 'markets-top-modified.png'
+$positionsHeaderSource = Join-Path $reviewDir 'frame-030.png'
+$positionsHeaderModifiedPath = Join-Path $proofDir 'positions-header-modified.png'
+
+# Large portfolio total: 38 122.10 EUR -> 188 122.10 EUR.
+# Every glyph is copied at its native size from the same original amount row.
+$topOriginal = Open-Bitmap $portfolioTopSource
+$topModified = Open-Bitmap $portfolioTopSource
+try {
+    Tile-SourcePixels $topOriginal (New-Rect 105 205 8 8) $topModified (New-Rect 95 205 400 60)
+
+    $largeOne = New-Rect 215 212 22 44
+    $largeEight = New-Rect 163 212 31 44
+    $largeSuffix = New-Rect 215 212 244 44
+    $largeChevron = New-Rect 465 220 26 35
+
+    Copy-Pixels $topOriginal $largeOne $topModified ([System.Drawing.Point]::new(103, 212))
+    Copy-Pixels $topOriginal $largeEight $topModified ([System.Drawing.Point]::new(129, 212))
+    Copy-Pixels $topOriginal $largeEight $topModified ([System.Drawing.Point]::new(163, 212))
+    Copy-Pixels $topOriginal $largeSuffix $topModified ([System.Drawing.Point]::new(215, 212))
+    Copy-Pixels $topOriginal $largeChevron $topModified ([System.Drawing.Point]::new(465, 220))
+
+    Add-Proof 'portfolio-large-prefix-1' $portfolioTopSource $topOriginal $largeOne $portfolioTopModifiedPath $topModified (New-Rect 103 212 22 44)
+    Add-Proof 'portfolio-large-prefix-8a' $portfolioTopSource $topOriginal $largeEight $portfolioTopModifiedPath $topModified (New-Rect 129 212 31 44)
+    Add-Proof 'portfolio-large-prefix-8b' $portfolioTopSource $topOriginal $largeEight $portfolioTopModifiedPath $topModified (New-Rect 163 212 31 44)
+    Add-Proof 'portfolio-large-existing-suffix-122.10-EUR' $portfolioTopSource $topOriginal $largeSuffix $portfolioTopModifiedPath $topModified $largeSuffix
+    Add-Proof 'portfolio-large-existing-chevron' $portfolioTopSource $topOriginal $largeChevron $portfolioTopModifiedPath $topModified $largeChevron
+
+    Save-Png $topModified $portfolioTopModifiedPath
+}
+finally {
+    $topOriginal.Dispose()
+    $topModified.Dispose()
+}
+
+# Compact portfolio total plus the two account-card amounts.
+$lowerOriginal = Open-Bitmap $portfolioLowerSource
+$lowerModified = Open-Bitmap $portfolioLowerSource
+try {
+    Tile-SourcePixels $lowerOriginal (New-Rect 190 104 8 8) $lowerModified (New-Rect 195 103 205 34)
+
+    $compactOne = New-Rect 261 112 11 17
+    $compactEight = New-Rect 240 112 12 17
+    $compactSuffix = New-Rect 261 112 126 17
+
+    Copy-Pixels $lowerOriginal $compactOne $lowerModified ([System.Drawing.Point]::new(205, 112))
+    Copy-Pixels $lowerOriginal $compactEight $lowerModified ([System.Drawing.Point]::new(218, 112))
+    Copy-Pixels $lowerOriginal $compactEight $lowerModified ([System.Drawing.Point]::new(232, 112))
+    Copy-Pixels $lowerOriginal $compactSuffix $lowerModified ([System.Drawing.Point]::new(252, 112))
+
+    Add-Proof 'portfolio-compact-prefix-1' $portfolioLowerSource $lowerOriginal $compactOne $portfolioLowerModifiedPath $lowerModified (New-Rect 205 112 11 17)
+    Add-Proof 'portfolio-compact-prefix-8a' $portfolioLowerSource $lowerOriginal $compactEight $portfolioLowerModifiedPath $lowerModified (New-Rect 218 112 12 17)
+    Add-Proof 'portfolio-compact-prefix-8b' $portfolioLowerSource $lowerOriginal $compactEight $portfolioLowerModifiedPath $lowerModified (New-Rect 232 112 12 17)
+    Add-Proof 'portfolio-compact-existing-suffix-122.10-EUR' $portfolioLowerSource $lowerOriginal $compactSuffix $portfolioLowerModifiedPath $lowerModified (New-Rect 252 112 126 17)
+
+    # 36 052.61 EUR -> 146 052.61 EUR. Prefix 1, 4, 6 is assembled from
+    # native-size glyphs already present in the two adjacent card rows.
+    Tile-SourcePixels $lowerOriginal (New-Rect 350 635 8 8) $lowerModified (New-Rect 365 637 52 31)
+    $cardOne = New-Rect 482 644 11 17
+    $cardFour = New-Rect 466 848 13 17
+    $cardSix = New-Rect 397 644 12 17
+    $tradeSuffix = New-Rect 417 644 127 17
+
+    Copy-Pixels $lowerOriginal $cardOne $lowerModified ([System.Drawing.Point]::new(373, 644))
+    Copy-Pixels $lowerOriginal $cardFour $lowerModified ([System.Drawing.Point]::new(387, 644))
+    Copy-Pixels $lowerOriginal $cardSix $lowerModified ([System.Drawing.Point]::new(403, 644))
+    Copy-Pixels $lowerOriginal $tradeSuffix $lowerModified ([System.Drawing.Point]::new(417, 644))
+
+    Add-Proof 'trades-prefix-1-from-trades-row' $portfolioLowerSource $lowerOriginal $cardOne $portfolioLowerModifiedPath $lowerModified (New-Rect 373 644 11 17)
+    Add-Proof 'trades-prefix-4-from-plan-row' $portfolioLowerSource $lowerOriginal $cardFour $portfolioLowerModifiedPath $lowerModified (New-Rect 387 644 13 17)
+    Add-Proof 'trades-prefix-6-from-trades-row' $portfolioLowerSource $lowerOriginal $cardSix $portfolioLowerModifiedPath $lowerModified (New-Rect 403 644 12 17)
+    Add-Proof 'trades-existing-suffix-052.61-EUR' $portfolioLowerSource $lowerOriginal $tradeSuffix $portfolioLowerModifiedPath $lowerModified $tradeSuffix
+
+    # 2 069.49 EUR -> 42 069.49 EUR, again using only untouched card glyphs.
+    Tile-SourcePixels $lowerOriginal (New-Rect 350 840 8 8) $lowerModified (New-Rect 375 841 41 31)
+    $cardTwo = New-Rect 397 848 12 17
+    $planSuffix = New-Rect 416 848 128 17
+
+    Copy-Pixels $lowerOriginal $cardFour $lowerModified ([System.Drawing.Point]::new(385, 848))
+    Copy-Pixels $lowerOriginal $cardTwo $lowerModified ([System.Drawing.Point]::new(401, 848))
+    Copy-Pixels $lowerOriginal $planSuffix $lowerModified ([System.Drawing.Point]::new(416, 848))
+
+    Add-Proof 'plan-prefix-4-from-plan-row' $portfolioLowerSource $lowerOriginal $cardFour $portfolioLowerModifiedPath $lowerModified (New-Rect 385 848 13 17)
+    Add-Proof 'plan-prefix-2-from-plan-row' $portfolioLowerSource $lowerOriginal $cardTwo $portfolioLowerModifiedPath $lowerModified (New-Rect 401 848 12 17)
+    Add-Proof 'plan-existing-suffix-069.49-EUR' $portfolioLowerSource $lowerOriginal $planSuffix $portfolioLowerModifiedPath $lowerModified $planSuffix
+
+    Save-Png $lowerModified $portfolioLowerModifiedPath
+}
+
+# Sticky open-positions header: 36 052.61 EUR -> 146 052.61 EUR.
+# The 4 is copied from the card row above, whose glyph is exactly the same height.
+$positionsOriginal = Open-Bitmap $positionsHeaderSource
+$positionsModified = Open-Bitmap $positionsHeaderSource
+$positionsFourSource = Open-Bitmap $portfolioLowerSource
+try {
+    Tile-SourcePixels $positionsOriginal (New-Rect 195 104 8 8) $positionsModified (New-Rect 198 104 181 32)
+
+    $positionsOne = New-Rect 316 112 11 17
+    $positionsFour = New-Rect 466 848 13 17
+    $positionsSix = New-Rect 231 112 12 17
+    $positionsSuffix = New-Rect 251 112 127 17
+
+    Copy-Pixels $positionsOriginal $positionsOne $positionsModified ([System.Drawing.Point]::new(207, 112))
+    Copy-Pixels $positionsFourSource $positionsFour $positionsModified ([System.Drawing.Point]::new(221, 112))
+    Copy-Pixels $positionsOriginal $positionsSix $positionsModified ([System.Drawing.Point]::new(237, 112))
+    Copy-Pixels $positionsOriginal $positionsSuffix $positionsModified ([System.Drawing.Point]::new(251, 112))
+
+    Add-Proof 'positions-header-prefix-1' $positionsHeaderSource $positionsOriginal $positionsOne $positionsHeaderModifiedPath $positionsModified (New-Rect 207 112 11 17)
+    Add-Proof 'positions-header-prefix-4-from-plan-row' $portfolioLowerSource $positionsFourSource $positionsFour $positionsHeaderModifiedPath $positionsModified (New-Rect 221 112 13 17)
+    Add-Proof 'positions-header-prefix-6' $positionsHeaderSource $positionsOriginal $positionsSix $positionsHeaderModifiedPath $positionsModified (New-Rect 237 112 12 17)
+    Add-Proof 'positions-header-existing-suffix-052.61-EUR' $positionsHeaderSource $positionsOriginal $positionsSuffix $positionsHeaderModifiedPath $positionsModified $positionsSuffix
+
+    Save-Png $positionsModified $positionsHeaderModifiedPath
+}
+finally {
+    $positionsOriginal.Dispose()
+    $positionsModified.Dispose()
+    $positionsFourSource.Dispose()
+}
+finally {
+    $lowerOriginal.Dispose()
+    $lowerModified.Dispose()
+}
+
+# Compact market total: the same image-only composition, plus untouched dropdown.
+$marketOriginal = Open-Bitmap $marketSource
+$marketModified = Open-Bitmap $marketSource
+try {
+    Tile-SourcePixels $marketOriginal (New-Rect 180 91 8 8) $marketModified (New-Rect 182 91 176 32)
+
+    $marketOne = New-Rect 242 98 10 15
+    $marketEight = New-Rect 224 98 10 15
+    $marketSuffix = New-Rect 242 98 111 15
+
+    Copy-Pixels $marketOriginal $marketOne $marketModified ([System.Drawing.Point]::new(192, 98))
+    Copy-Pixels $marketOriginal $marketEight $marketModified ([System.Drawing.Point]::new(205, 98))
+    Copy-Pixels $marketOriginal $marketEight $marketModified ([System.Drawing.Point]::new(218, 98))
+    Copy-Pixels $marketOriginal $marketSuffix $marketModified ([System.Drawing.Point]::new(236, 98))
+
+    Add-Proof 'markets-prefix-1' $marketSource $marketOriginal $marketOne $marketModifiedPath $marketModified (New-Rect 192 98 10 15)
+    Add-Proof 'markets-prefix-8a' $marketSource $marketOriginal $marketEight $marketModifiedPath $marketModified (New-Rect 205 98 10 15)
+    Add-Proof 'markets-prefix-8b' $marketSource $marketOriginal $marketEight $marketModifiedPath $marketModified (New-Rect 218 98 10 15)
+    Add-Proof 'markets-existing-suffix-122.10-EUR' $marketSource $marketOriginal $marketSuffix $marketModifiedPath $marketModified (New-Rect 236 98 111 15)
+
+    Save-Png $marketModified $marketModifiedPath
+}
+finally {
+    $marketOriginal.Dispose()
+    $marketModified.Dispose()
+}
+
+# Build the actual image-only UI assets. Every segment is an unscaled crop from a
+# real video frame; the status bar is always excluded.
+$portfolioTrack = Join-Path $outputDir 'portfolio-track.png'
+New-StackedImage $portfolioTrack @(
+    @{ path = $portfolioTopModifiedPath; x = 0; y = 70; height = 725 },
+    @{ path = $portfolioLowerModifiedPath; x = 0; y = 600; height = 535 }
+)
+
+$portfolioNav = Join-Path $outputDir 'nav-portfolio.png'
+New-Crop $portfolioLowerModifiedPath (New-Rect 0 1155 592 125) $portfolioNav
+
+$positionsHeader = Join-Path $outputDir 'positions-header.png'
+New-Crop $positionsHeaderModifiedPath (New-Rect 0 70 592 233) $positionsHeader
+
+$positionsTrack = Join-Path $outputDir 'positions-track.png'
+New-StackedImage $positionsTrack @(
+    @{ path = (Join-Path $reviewDir 'frame-030.png'); x = 0; y = 302; height = 834 },
+    @{ path = (Join-Path $reviewDir 'frame-031.png'); x = 0; y = 970; height = 104 },
+    @{ path = (Join-Path $reviewDir 'frame-035.png'); x = 0; y = 306; height = 728 },
+    @{ path = (Join-Path $reviewDir 'frame-037.png'); x = 0; y = 686; height = 412 },
+    @{ path = (Join-Path $reviewDir 'frame-041.png'); x = 0; y = 436; height = 208 },
+    @{ path = (Join-Path $reviewDir 'frame-043.png'); x = 0; y = 318; height = 727 }
+)
+
+$marketsHeader = Join-Path $outputDir 'markets-header.png'
+New-Crop $marketModifiedPath (New-Rect 0 70 592 256) $marketsHeader
+
+$marketsTrack = Join-Path $outputDir 'markets-track.png'
+New-StackedImage $marketsTrack @(
+    @{ path = $marketModifiedPath; x = 0; y = 326; height = 818 },
+    @{ path = (Join-Path $reviewDir 'frame-012.png'); x = 0; y = 750; height = 406 },
+    @{ path = (Join-Path $reviewDir 'frame-013.png'); x = 0; y = 986; height = 103 }
+)
+
+$marketsNav = Join-Path $outputDir 'nav-markets.png'
+New-Crop $marketModifiedPath (New-Rect 0 1155 592 125) $marketsNav
+
+# Visual before/after evidence sheet. It contains only unscaled source crops.
+$proofSheetPath = Join-Path $proofDir 'before-after.png'
+$proofSheet = [System.Drawing.Bitmap]::new(800, 310, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+$proofGraphics = [System.Drawing.Graphics]::FromImage($proofSheet)
+try {
+    $proofGraphics.Clear([System.Drawing.Color]::FromArgb(19, 18, 21))
+    $pairs = @(
+        @{ before = $portfolioTopSource; after = $portfolioTopModifiedPath; rect = (New-Rect 100 195 390 70); y = 0 },
+        @{ before = $portfolioLowerSource; after = $portfolioLowerModifiedPath; rect = (New-Rect 190 95 210 45); y = 75 },
+        @{ before = $portfolioLowerSource; after = $portfolioLowerModifiedPath; rect = (New-Rect 340 625 220 50); y = 125 },
+        @{ before = $portfolioLowerSource; after = $portfolioLowerModifiedPath; rect = (New-Rect 340 830 220 55); y = 180 },
+        @{ before = $positionsHeaderSource; after = $positionsHeaderModifiedPath; rect = (New-Rect 190 95 210 45); y = 240 }
+    )
+    foreach ($pair in $pairs) {
+        $beforeBitmap = Open-Bitmap $pair.before
+        $afterBitmap = Open-Bitmap $pair.after
+        try {
+            $beforeCrop = $beforeBitmap.Clone($pair.rect, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+            $afterCrop = $afterBitmap.Clone($pair.rect, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+            try {
+                $proofGraphics.DrawImageUnscaled($beforeCrop, 0, $pair.y)
+                $proofGraphics.DrawImageUnscaled($afterCrop, 400, $pair.y)
+            }
+            finally {
+                $beforeCrop.Dispose()
+                $afterCrop.Dispose()
+            }
+        }
+        finally {
+            $beforeBitmap.Dispose()
+            $afterBitmap.Dispose()
+        }
+    }
+    Save-Png $proofSheet $proofSheetPath
+}
+finally {
+    $proofGraphics.Dispose()
+    $proofSheet.Dispose()
+}
+
+$assetFiles = @(
+    $portfolioTrack,
+    $portfolioNav,
+    $positionsHeader,
+    $positionsTrack,
+    $marketsHeader,
+    $marketsTrack,
+    $marketsNav,
+    $portfolioTopModifiedPath,
+    $portfolioLowerModifiedPath,
+    $marketModifiedPath,
+    $positionsHeaderModifiedPath,
+    $proofSheetPath
+)
+
+$manifest = [pscustomobject]@{
+    generatedAt = (Get-Date).ToString('o')
+    method = 'lossless-pixel-copy-only'
+    browserRenderedVisibleText = $false
+    imageScalingDuringAssetBuild = $false
+    arithmetic = [pscustomobject]@{
+        tradesEur = 146052.61
+        investmentPlansEur = 42069.49
+        totalEur = 188122.10
+        exactEquation = '146 052.61 + 42 069.49 = 188 122.10'
+        tradesProfitEur = -4500.18
+        plansProfitEur = -30.51
+        totalProfitEur = -4530.69
+        exactProfitEquation = '-4 500.18 + -30.51 = -4 530.69'
+    }
+    glyphCopies = $proofRecords
+    allGlyphCopiesExact = -not ($proofRecords | Where-Object { -not $_.exactPixelMatch })
+    outputs = @($assetFiles | ForEach-Object {
+        [pscustomobject]@{
+            file = $_
+            sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $_).Hash.ToLowerInvariant()
+        }
+    })
+}
+
+$manifestPath = Join-Path $proofDir 'pixel-proof.json'
+$manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $manifestPath -Encoding utf8
+
+if (-not $manifest.allGlyphCopiesExact) {
+    throw 'At least one composed glyph is not an exact pixel match.'
+}
+
+Write-Output "Built image-only UI assets in $outputDir"
+Write-Output "Exact glyph copies: $($proofRecords.Count)"
+Write-Output "Proof manifest: $manifestPath"
