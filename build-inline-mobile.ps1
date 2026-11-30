@@ -18,6 +18,16 @@ $assets = [ordered]@{
     'photo-ui/nav-markets.png?v=8' = 'photo-ui\nav-markets.png'
     'photo-ui/positions-header.png?v=8' = 'photo-ui\positions-header.png'
     'photo-ui/positions-track.png?v=8' = 'photo-ui\positions-track.png'
+    'photo-ui/nav-portfolio-glyphs.png?v=11' = 'photo-ui\nav-portfolio-glyphs.png'
+    'photo-ui/nav-markets-glyphs.png?v=11' = 'photo-ui\nav-markets-glyphs.png'
+    'photo-ui/splash-01.png?v=13' = 'photo-ui\splash-01.png'
+    'photo-ui/splash-02.png?v=13' = 'photo-ui\splash-02.png'
+    'photo-ui/splash-03.png?v=13' = 'photo-ui\splash-03.png'
+}
+
+1..15 | ForEach-Object {
+    $number = '{0:D2}' -f $_
+    $assets["photo-ui/splash-dense-$number.png?v=14"] = "photo-ui\splash-dense-$number.png"
 }
 
 foreach ($entry in $assets.GetEnumerator()) {
