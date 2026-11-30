@@ -1,4 +1,4 @@
-const CACHE = 'xtb-photo-ui-v7';
+const CACHE = 'xtb-photo-ui-v12';
 const ASSETS = [
   './',
   './index.html',
@@ -7,11 +7,13 @@ const ASSETS = [
   './icon-maskable-512.png',
   './photo-ui/portfolio-track.png',
   './photo-ui/nav-portfolio.png',
+  './photo-ui/nav-portfolio-glyphs.png',
   './photo-ui/positions-header.png',
   './photo-ui/positions-track.png',
   './photo-ui/markets-header.png',
   './photo-ui/markets-track.png',
-  './photo-ui/nav-markets.png'
+  './photo-ui/nav-markets.png',
+  './photo-ui/nav-markets-glyphs.png'
 ];
 
 self.addEventListener('install', (event) => {

@@ -176,6 +176,70 @@ function New-Crop([string]$sourcePath, [System.Drawing.Rectangle]$rect, [string]
     }
 }
 
+function New-NavGlyphLayer([string]$sourcePath, [string]$outputPath) {
+    $source = Open-Bitmap $sourcePath
+    $layer = [System.Drawing.Bitmap]::new(592, 125, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $glyphRegions = @(
+        (New-Rect 82 20 38 40),
+        (New-Rect 78 61 42 25),
+        (New-Rect 176 20 40 40),
+        (New-Rect 152 61 82 25),
+        (New-Rect 282 20 40 40),
+        (New-Rect 246 61 104 25),
+        (New-Rect 389 20 40 40),
+        (New-Rect 364 61 88 25),
+        (New-Rect 478 20 46 40),
+        (New-Rect 468 61 64 25)
+    )
+    try {
+        foreach ($region in $glyphRegions) {
+            for ($y = $region.Y; $y -lt ($region.Y + $region.Height); $y++) {
+                for ($x = $region.X; $x -lt ($region.X + $region.Width); $x++) {
+                    $color = $source.GetPixel($x, $y)
+                    $peak = [Math]::Max($color.R, [Math]::Max($color.G, $color.B))
+                    if ($peak -gt 60) {
+                        $alpha = [Math]::Min(255, [Math]::Max(0, [int](($peak - 45) * 2.4)))
+                        $layer.SetPixel($x, $y, [System.Drawing.Color]::FromArgb($alpha, $color.R, $color.G, $color.B))
+                    }
+                }
+            }
+        }
+        Save-Png $layer $outputPath
+    }
+    finally {
+        $source.Dispose()
+        $layer.Dispose()
+    }
+}
+
+function New-PortfolioNavGlyphLayer(
+    [string]$cleanBasePath,
+    [string]$portfolioSourcePath,
+    [string]$outputPath
+) {
+    $base = Open-Bitmap $cleanBasePath
+    try {
+        foreach ($spec in @(
+            @{ rect = (New-Rect 82 20 38 40); red = 255; green = 255; blue = 255 },
+            @{ rect = (New-Rect 176 20 40 40); red = 218; green = 36; blue = 43 }
+        )) {
+            $rect = $spec.rect
+            for ($y = $rect.Y; $y -lt ($rect.Y + $rect.Height); $y++) {
+                for ($x = $rect.X; $x -lt ($rect.X + $rect.Width); $x++) {
+                    $color = $base.GetPixel($x, $y)
+                    if ($color.A -gt 0) {
+                        $base.SetPixel($x, $y, [System.Drawing.Color]::FromArgb($color.A, $spec.red, $spec.green, $spec.blue))
+                    }
+                }
+            }
+        }
+        Save-Png $base $outputPath
+    }
+    finally {
+        $base.Dispose()
+    }
+}
+
 function New-OverlayFromRegions(
     [string]$sourcePath,
     [System.Drawing.Rectangle]$cropRect,
@@ -292,7 +356,7 @@ try {
     Tile-SourcePixels $lowerOriginal (New-Rect 190 104 8 8) $lowerModified (New-Rect 195 103 205 34)
 
     $compactOne = New-Rect 261 112 11 17
-    $compactEight = New-Rect 240 112 12 17
+    $compactEight = New-Rect 240 112 13 17
     $compactSuffix = New-Rect 261 112 126 17
 
     Copy-Pixels $lowerOriginal $compactOne $lowerModified ([System.Drawing.Point]::new(210, 112))
@@ -301,8 +365,8 @@ try {
     Copy-Pixels $lowerOriginal $compactSuffix $lowerModified ([System.Drawing.Point]::new(257, 112))
 
     Add-Proof 'portfolio-compact-prefix-1' $portfolioLowerSource $lowerOriginal $compactOne $portfolioLowerModifiedPath $lowerModified (New-Rect 210 112 11 17)
-    Add-Proof 'portfolio-compact-prefix-first-8' $portfolioLowerSource $lowerOriginal $compactEight $portfolioLowerModifiedPath $lowerModified (New-Rect 224 112 12 17)
-    Add-Proof 'portfolio-compact-prefix-8' $portfolioLowerSource $lowerOriginal $compactEight $portfolioLowerModifiedPath $lowerModified (New-Rect 238 112 12 17)
+    Add-Proof 'portfolio-compact-prefix-first-8' $portfolioLowerSource $lowerOriginal $compactEight $portfolioLowerModifiedPath $lowerModified (New-Rect 224 112 13 17)
+    Add-Proof 'portfolio-compact-prefix-8' $portfolioLowerSource $lowerOriginal $compactEight $portfolioLowerModifiedPath $lowerModified (New-Rect 238 112 13 17)
     Add-Proof 'portfolio-compact-existing-suffix-122.10-EUR' $portfolioLowerSource $lowerOriginal $compactSuffix $portfolioLowerModifiedPath $lowerModified (New-Rect 257 112 126 17)
 
     # 36 052.61 EUR -> 146 052.61 EUR. Prefix 1, 4, 6 is assembled from
@@ -381,21 +445,21 @@ try {
     Tile-SourcePixels $marketOriginal (New-Rect 180 91 8 8) $marketModified (New-Rect 185 91 207 32)
 
     $marketOne = New-Rect 242 98 10 15
-    $marketEight = New-Rect 224 98 10 15
+    $marketEight = New-Rect 224 98 11 15
     $marketSuffix = New-Rect 242 98 111 15
     $marketChevron = New-Rect 363 92 18 26
 
-    Copy-Pixels $marketOriginal $marketOne $marketModified ([System.Drawing.Point]::new(205, 98))
-    Copy-Pixels $marketOriginal $marketEight $marketModified ([System.Drawing.Point]::new(218, 98))
-    Copy-Pixels $marketOriginal $marketEight $marketModified ([System.Drawing.Point]::new(233, 98))
-    Copy-Pixels $marketOriginal $marketSuffix $marketModified ([System.Drawing.Point]::new(251, 98))
-    Copy-Pixels $marketOriginal $marketChevron $marketModified ([System.Drawing.Point]::new(374, 92))
+    Copy-Pixels $marketOriginal $marketOne $marketModified ([System.Drawing.Point]::new(202, 98))
+    Copy-Pixels $marketOriginal $marketEight $marketModified ([System.Drawing.Point]::new(215, 98))
+    Copy-Pixels $marketOriginal $marketEight $marketModified ([System.Drawing.Point]::new(230, 98))
+    Copy-Pixels $marketOriginal $marketSuffix $marketModified ([System.Drawing.Point]::new(248, 98))
+    Copy-Pixels $marketOriginal $marketChevron $marketModified ([System.Drawing.Point]::new(371, 92))
 
-    Add-Proof 'markets-prefix-1' $marketSource $marketOriginal $marketOne $marketModifiedPath $marketModified (New-Rect 205 98 10 15)
-    Add-Proof 'markets-prefix-first-8' $marketSource $marketOriginal $marketEight $marketModifiedPath $marketModified (New-Rect 218 98 10 15)
-    Add-Proof 'markets-prefix-8' $marketSource $marketOriginal $marketEight $marketModifiedPath $marketModified (New-Rect 233 98 10 15)
-    Add-Proof 'markets-existing-suffix-122.10-EUR' $marketSource $marketOriginal $marketSuffix $marketModifiedPath $marketModified (New-Rect 251 98 111 15)
-    Add-Proof 'markets-existing-chevron' $marketSource $marketOriginal $marketChevron $marketModifiedPath $marketModified (New-Rect 374 92 18 26)
+    Add-Proof 'markets-prefix-1' $marketSource $marketOriginal $marketOne $marketModifiedPath $marketModified (New-Rect 202 98 10 15)
+    Add-Proof 'markets-prefix-first-8' $marketSource $marketOriginal $marketEight $marketModifiedPath $marketModified (New-Rect 215 98 11 15)
+    Add-Proof 'markets-prefix-8' $marketSource $marketOriginal $marketEight $marketModifiedPath $marketModified (New-Rect 230 98 11 15)
+    Add-Proof 'markets-existing-suffix-122.10-EUR' $marketSource $marketOriginal $marketSuffix $marketModifiedPath $marketModified (New-Rect 248 98 111 15)
+    Add-Proof 'markets-existing-chevron' $marketSource $marketOriginal $marketChevron $marketModifiedPath $marketModified (New-Rect 371 92 18 26)
 
     Save-Png $marketModified $marketModifiedPath
 }
@@ -414,20 +478,20 @@ New-StackedImage $portfolioTrack @(
 
 $portfolioNav = Join-Path $outputDir 'nav-portfolio.png'
 New-Crop $portfolioLowerModifiedPath (New-Rect 0 1155 592 125) $portfolioNav
+$portfolioNavGlyphs = Join-Path $outputDir 'nav-portfolio-glyphs.png'
 
 $positionsHeader = Join-Path $outputDir 'positions-header.png'
-New-OverlayFromRegions $positionsHeaderModifiedPath (New-Rect 0 70 592 233) $positionsHeader @(
+New-OverlayFromRegions $positionsHeaderModifiedPath (New-Rect 0 70 592 184) $positionsHeader @(
     @{ x = 0; y = 0; width = 592; height = 100 },
     @{ x = 24; y = 105; width = 143; height = 70 },
     @{ x = 177; y = 105; width = 131; height = 70 },
     @{ x = 318; y = 105; width = 146; height = 70 },
-    @{ x = 475; y = 105; width = 117; height = 70 },
-    @{ x = 24; y = 184; width = 115; height = 49 },
-    @{ x = 490; y = 184; width = 94; height = 49 }
+    @{ x = 475; y = 105; width = 117; height = 70 }
 )
 
 $positionsTrack = Join-Path $outputDir 'positions-track.png'
 New-StackedImage $positionsTrack @(
+    @{ path = (Join-Path $reviewDir 'frame-030.png'); x = 0; y = 254; height = 48 },
     @{ path = (Join-Path $reviewDir 'frame-030.png'); x = 0; y = 302; height = 834 },
     @{ path = (Join-Path $reviewDir 'frame-031.png'); x = 0; y = 970; height = 104 },
     @{ path = (Join-Path $reviewDir 'frame-035.png'); x = 0; y = 306; height = 728 },
@@ -437,18 +501,17 @@ New-StackedImage $positionsTrack @(
 )
 
 $marketsHeader = Join-Path $outputDir 'markets-header.png'
-New-OverlayFromRegions $marketModifiedPath (New-Rect 0 70 592 256) $marketsHeader @(
+New-OverlayFromRegions $marketModifiedPath (New-Rect 0 70 592 194) $marketsHeader @(
     @{ x = 0; y = 0; width = 592; height = 100 },
     @{ x = 24; y = 105; width = 165; height = 70 },
     @{ x = 199; y = 105; width = 151; height = 70 },
     @{ x = 361; y = 105; width = 111; height = 70 },
-    @{ x = 507; y = 105; width = 63; height = 70 },
-    @{ x = 24; y = 194; width = 145; height = 62 },
-    @{ x = 382; y = 194; width = 190; height = 62 }
+    @{ x = 507; y = 105; width = 63; height = 70 }
 )
 
 $marketsTrack = Join-Path $outputDir 'markets-track.png'
 New-StackedImage $marketsTrack @(
+    @{ path = $marketModifiedPath; x = 0; y = 264; height = 62 },
     @{ path = $marketModifiedPath; x = 0; y = 326; height = 818 },
     @{ path = (Join-Path $reviewDir 'frame-012.png'); x = 0; y = 750; height = 406 },
     @{ path = (Join-Path $reviewDir 'frame-013.png'); x = 0; y = 986; height = 103 }
@@ -456,6 +519,9 @@ New-StackedImage $marketsTrack @(
 
 $marketsNav = Join-Path $outputDir 'nav-markets.png'
 New-Crop $marketModifiedPath (New-Rect 0 1155 592 125) $marketsNav
+$marketsNavGlyphs = Join-Path $outputDir 'nav-markets-glyphs.png'
+New-NavGlyphLayer $marketsNav $marketsNavGlyphs
+New-PortfolioNavGlyphLayer $marketsNavGlyphs $portfolioNav $portfolioNavGlyphs
 
 # Visual before/after evidence sheet. It contains only unscaled source crops.
 $proofSheetPath = Join-Path $proofDir 'before-after.png'

@@ -24,7 +24,7 @@ Proof:
 
 Interaction:
 - Native inertial vertical scrolling.
-- Sticky controls retain the native full-width XTB fade while real rows scroll underneath.
+- Only the top summary and tab row are sticky. Sort/Edit-list and Sort/More remain in the scrolling content and move away naturally.
 - Portfolio -> Moje obchody opens the full real-photo holdings list.
 - Bottom navigation switches Portfolio and Markets.
 - Holdings back control returns to Portfolio.
@@ -34,3 +34,8 @@ Mobile launch:
 - Open the printed LAN URL on a phone connected to the same Wi-Fi network.
 - The PWA start URL opens index.html directly on the Portfolio homepage.
 - Versioned image requests fall back to the precache offline by ignoring the query string.
+- The supplied 512 x 512 XTB mark is used unchanged for the app icon, maskable icon, favicon and splash.
+- Startup shows the real app mark for at least 520 ms, then reveals the Portfolio homepage.
+- The complete anti-aliased width of the digit 6 is copied in both 146 052.61 EUR compositions.
+- index.html is generated from index.template.html by build-inline-mobile.ps1 and embeds every visible PNG as a data URI, so a saved mobile shell cannot lose its image files.
+- The splash also has a 760 ms CSS failsafe and cannot remain stuck when JavaScript or the network fails.
